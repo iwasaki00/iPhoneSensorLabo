@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>音声入出力確認ツール</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="main.js"></script>
+</head>
+<body>
+<svg hidden xmlns="http://www.w3.org/2000/svg">
+ <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0014 0v-2M12 19v3M9 22h6"/></symbol>
+ <symbol id="phones" viewBox="0 0 24 24"><path d="M3 16v-4a9 9 0 0118 0v4"/><rect x="3" y="13" width="5" height="8" rx="2"/><rect x="16" y="13" width="5" height="8" rx="2"/></symbol>
+ <symbol id="speaker" viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3zM16 8q4 4 0 8M19 5q7 7 0 14"/></symbol>
+ <symbol id="refresh-icon" viewBox="0 0 24 24"><path d="M21 4v6h-6M3 20v-6h6M21 10A9 9 0 005 6M3 14a9 9 0 0016 4"/></symbol>
+</svg>
+<main>
+<header><div class="row"><h1><svg viewBox="0 0 32 32"><path d="M4 14v4m6-10v16m6-21v26m6-19v12m6-9v6"/></svg>音声入出力確認ツール</h1><span id="status" role="status">未開始</span></div>
+<p>HTTPS 接続が必要です。「マイクを開始」を押し、マイクの使用を許可してください。</p></header>
+<div role="alert" id="error"></div><div role="status" id="notice"></div>
+<button hidden id="resume">音声処理を再開</button>
+<div class="console">
+<section class="input">
+<div class="row"><h2><svg><use href="#mic"/></svg>マイク入力</h2><small id="rate">— Hz</small></div>
+<p id="name">マイクは開始されていません</p>
+<div class="scope">
+<div class="row"><span>入力レベル</span><strong id="db">−∞ dBFS</strong></div>
+<div class="meter"><div id="fill"></div><i id="hold"></i></div>
+<div class="ticks"><span>−60</span><span>−48</span><span>−36</span><span>−24</span><span>−12</span><span>0</span></div>
+<canvas id="wave" width="800" height="208" aria-label="マイクの時間波形"></canvas>
+<div class="stats"><div>現在値<b id="level">0%</b></div><div>ピーク<b id="peak">0%</b></div><div>RMS<b id="rms">0.0000</b></div></div>
+</div>
+<div class="pair"><button class="primary" id="start"><svg><use href="#mic"/></svg>マイクを開始</button><button id="stop" disabled><span class="square"></span>マイクを停止</button></div>
+</section>
+<div class="side">
+<section>
+<div class="row"><h2><svg><use href="#phones"/></svg>モニター出力</h2><small id="mode">OFF</small></div>
+<div class="pair"><button id="on" disabled>モニター出力ON</button><button id="off" disabled>モニター出力OFF</button></div>
+<div class="row"><label for="volume">出力音量　<b id="amount">10%</b></label><label><input type="checkbox" id="mute"> ミュート</label></div>
+<input type="range" id="volume" value="10" min="0" max="100">
+<p id="warning">イヤホンを使い、低音量からお試しください。入力から再生までに遅延が生じます。</p>
+</section>
+<section>
+<div class="row"><h2><svg><use href="#speaker"/></svg>出力テスト</h2><small>440 Hz · 0.3 秒</small></div>
+<button id="test"><span class="play"></span>テスト音を再生</button>
+<div id="answers" hidden>
+<p>どこから聞こえましたか？</p>
+<button>iPhone本体スピーカーから聞こえた</button>
+<button>有線イヤホンから聞こえた</button>
+<button>Bluetooth機器から聞こえた</button>
+<button>音が聞こえない</button><button>分からない</button>
+</div>
+</section>
+</div>
+</div>
+<section class="devices">
+<div class="row"><h2>デバイス情報</h2><button id="refresh"><svg><use href="#refresh-icon"/></svg>デバイス情報を再取得</button></div>
+<details><summary>マイクの詳細・音声設定</summary><dl id="track"></dl></details>
+<details><summary>音声デバイス一覧 <small id="counts"></small></summary>
+<p>iPhone Safariでは出力機器や名前を取得できない場合があります。接続変更が反映されない場合は再取得してください。</p><div id="list"></div></details>
+<details><summary>音声出力先・対応 API</summary><dl id="apis"></dl><p id="route"></p><p>一覧だけでは実際の出力先を判定できません。テスト音で確認してください。</p></details>
+<details><summary>AudioContext・遅延 <small id="delay"></small></summary>
+<dl id="context"></dl><p>推定合計は入力 latency、baseLatency、outputLatency の合計です。実測値ではなく参考値です。</p></details>
+</section>
+<section>
+<div class="row"><h2>診断結果</h2><button id="copy">診断結果をコピー</button></div>
+<p>各項目は直近の試行結果です。モニターの成功は音声経路の接続を示します。</p>
+<dl id="report"></dl>
+</section>
+<section>
+<h2>診断ログ</h2><pre id="log"></pre>
+<div class="pair"><button id="copyLog">ログをコピー</button><button id="clear">ログを消去</button></div>
+</section>
+<textarea hidden readonly id="manual" aria-label="手動コピー用テキスト"></textarea>
+<div role="status" id="toast"></div>
+</main>
+</body></html>

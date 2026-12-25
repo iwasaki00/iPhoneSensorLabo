@@ -25,7 +25,7 @@
 
 このフォルダを単体でGitHub Pages等のHTTPS静的ホスティングへ配置してください。実行にはHTML、CSS、全 `.js` ファイルが必要です。テスト・評価・README・結果JSONは実行時には不要です。親フォルダに依存しません。他プロジェクトのファイルは今回変更していません。
 
-PCローカル検証はリポジトリルートで `node server.js` を実行し、`http://localhost:8123/air-gap/` を開きます。スマートフォンからPCのLAN IPへHTTPでアクセスしても、マイクの安全なコンテキスト要件を満たしません。実機ではHTTPSを使ってください。
+PCローカル検証はリポジトリルートで `node server.js` を実行し、`http://localhost:8123/07_air-gap/` を開きます。スマートフォンからPCのLAN IPへHTTPでアクセスしても、マイクの安全なコンテキスト要件を満たしません。実機ではHTTPSを使ってください。
 
 ページ取得・更新以外に通信はありません。音声はブラウザ内で処理し、外部送信・録音・保存は行いません。Service Workerによるオフラインキャッシュは未実装です。
 
@@ -108,12 +108,12 @@ LOGからExcel向けCSV（UTF-8 BOM付き、CRLF改行、引用符エスケー�
 リポジトリルートで実行します。
 
 ```sh
-node --test air-gap/tests.cjs air-gap/simulator-tests.cjs air-gap/communication-tests.cjs air-gap/diagnostic-tests.cjs
-node air-gap/browser-tests.cjs
-node air-gap/evaluate.cjs
+node --test 07_air-gap/tests.cjs 07_air-gap/simulator-tests.cjs 07_air-gap/communication-tests.cjs 07_air-gap/diagnostic-tests.cjs
+node 07_air-gap/browser-tests.cjs
+node 07_air-gap/evaluate.cjs
 ```
 
-フォルダ単体ではパスの `air-gap/` を省略します。Node組み込みテストランナーのみ使用します。ブラウザ検証にはWebSocket/fetch対応Node.js（22以降推奨）とローカルChrome/Edgeが必要です。自動検出できなければ環境変数`CHROME_PATH`を指定します。追加npmパッケージは不要です。`evaluate.cjs` は結果JSONを再生成し、正常系の通信に失敗した場合は終了コード1を返します。
+フォルダ単体ではパスの `07_air-gap/` を省略します。Node組み込みテストランナーのみ使用します。ブラウザ検証にはWebSocket/fetch対応Node.js（22以降推奨）とローカルChrome/Edgeが必要です。自動検出できなければ環境変数`CHROME_PATH`を指定します。追加npmパッケージは不要です。`evaluate.cjs` は結果JSONを再生成し、正常系の通信に失敗した場合は終了コード1を返します。
 
 2026-10-10の確認結果：
 

@@ -4,13 +4,13 @@ iPhoneに接続したマイク付きイヤホン、ヘッドホン、ヘッド�
 
 ## 起動方法
 
-リポジトリのルートで `node server.js` を実行し、PCでは `http://localhost:8123/audio-diagnostics/` を開きます。iPhoneでマイクを利用するには、原則としてHTTPSで公開してください。マイク取得APIは安全なコンテキストでのみ利用できるためです。
+リポジトリのルートで `node server.js` を実行し、PCでは `http://localhost:8123/05_audio-diagnostics/` を開きます。iPhoneでマイクを利用するには、原則としてHTTPSで公開してください。マイク取得APIは安全なコンテキストでのみ利用できるためです。
 
 ## GitHub Pagesで公開する
 
 1. GitHubリポジトリの Settings → Pages を開きます。
 2. Deploy from a branch を選び、公開ブランチと `/ (root)` を指定します。
-3. 公開URLの `/audio-diagnostics/` をiPhone Safariで開きます。
+3. 公開URLの `/05_audio-diagnostics/` をiPhone Safariで開きます。
 
 ## iPhone Safariでのマイク許可
 
