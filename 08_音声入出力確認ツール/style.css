@@ -24,7 +24,7 @@ p{margin-top:9px}
 .console,.side,.pair,.stats{display:grid;gap:18px}
 .console{grid-template-columns:1.25fr 1fr}
 section{border:1px solid var(--line);padding:22px;background:var(--panel);border-radius:19px;box-shadow:0 3px 10px #17244806}
-main>section,#resume{margin-top:18px}
+#diagnostics>section,#resume{margin-top:18px}
 .input{display:flex;flex-direction:column}
 #name{margin-top:4px}
 .scope{background:#101934;border-radius:14px;color:#c1cde6;margin-top:16px;padding:17px 20px;flex:1;display:flex;flex-direction:column;font-size:14px}
@@ -100,3 +100,41 @@ meter{height:20px;margin:0;display:block}
 .testing .devices{margin-bottom:14px}
 #path,#actual,#sink{margin-bottom:12px}
 @media(max-width:650px){.fields{grid-template-columns:1fr}.safety{font-size:13px}}
+
+
+body[data-view=easy] header p,body[data-view=results] header p{display:none}
+body[data-view=easy] main{max-width:790px}
+#guide{scroll-margin-top:calc(76px + env(safe-area-inset-top));padding-top:6px}
+#guide button{min-height:48px;width:100%;padding:10px;line-height:1.45}
+#guide section>button,#guide #actions>button,#guide .check,#guide label{margin-top:12px}
+#guide h2{font-size:21px}
+#guide h3{font-size:16px;margin:18px 0 8px}
+.menus,.options{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.menus button{justify-content:start;text-align:left;gap:14px}
+.menus b{background:var(--soft);color:var(--accent);border-radius:10px;padding:10px 14px;font-size:18px}
+.menus small{display:block;font-weight:400;line-height:1.6;margin-top:4px}
+.menus i{margin-left:auto;font-style:normal;font-size:24px;color:var(--accent)}
+.menus .featured{grid-column:1/-1;background:var(--soft);border:2px solid var(--accent)}
+.featured b{background:#5144cf;color:white}
+#guide .menus button{padding:16px;font-size:16px}
+#guide .act{border:2px solid #e67a22;border-radius:11px;padding:11px;color:var(--ink);font-size:15px}
+#guide .act[aria-pressed=true]{background:#5144cf;color:white;border-color:#5144cf}
+#guide .check,#guide .scope,#signal{border:2px solid #3794ef;border-radius:12px;padding:12px;font-size:15px}
+#guide .input,#signal .lab{display:block}
+#signal{margin-top:10px}
+#live{white-space:pre-line}
+.wizard progress{accent-color:#594be5;width:100%;height:12px;margin:12px 0}
+.how{margin:15px 0;font-weight:600}
+.tools{display:grid;grid-template-columns:1.45fr 1fr 1fr;gap:6px;margin-top:10px}
+#guide .tools button{font-size:14px;padding:6px 2px}
+.places{display:block;width:100%;height:118px;margin:10px auto}
+#guide label input{flex:none}
+.compare{overflow:auto;max-height:52vh;margin:16px 0}
+.compare table{border-collapse:collapse;font-size:14px}
+.compare td,.compare th{padding:12px;border:1px solid var(--line);white-space:nowrap}
+.compare th{background:var(--soft);position:sticky;top:0}
+.won{background:#17b58120;box-shadow:inset 4px 0 #19aa83}
+#guide details{padding-inline:12px;margin-top:14px}
+#guide pre{overflow-wrap:anywhere}
+@media(min-width:730px){nav{grid-template-columns:repeat(4,1fr)}}
+@media(max-width:580px){.menus{grid-template-columns:100%}#guide .menus button{padding:13px}.version{font-size:11px}.safety{padding-block:8px}.wizard{padding:14px}#guide .scope{padding:10px}#guide .act{padding:8px 5px}}

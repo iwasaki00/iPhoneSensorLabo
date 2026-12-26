@@ -23,6 +23,7 @@ const result = {
   OS情報:os + " " + (ua.match(/\(([^)]*)\)/)?.[1] || ""), 実行日時:stamp()
 };
 let ctx, session, tone, devices = [], revision = 0, toastTimer, stopped = false;
+let guide;
 function table(id, fields) {
   const nodes = [];
   for (const [key,value] of Object.entries(fields)) {
@@ -58,6 +59,7 @@ function error(where,e) {
   };
   const detail = where + " エラー " + e.name + " " + e.message;
   errors.push(stamp()+" "+detail);
+  guide?.fault(detail);
   log(detail);
   show("error", detail + "\n" + (hints[e.name] || "接続とブラウザの対応状況を確認してください。"));
   toast(where + " エラー");
@@ -167,6 +169,7 @@ async function refresh() {
 media?.addEventListener?.("devicechange",() => {
   const message = "音声デバイスの変更を検知しました";
   silence("機器変更");
+  guide?.interrupt("接続が変わりました。機器を確認し、必要ならマイクを再開してください。");
   resetAnswers();
   result.devicechange = "検知済み";
   log("devicechange " + message);
@@ -235,6 +238,7 @@ function animate(s) {
     if (max>=peak) { peak=max; until=now+900; }
     else if (now>until) peak=Math.max(max,peak*Math.exp(-dt/700));
     bar+=(scale(rms)-bar)*(1-Math.exp(-dt/85));
+    guide?.sample(rms,max,now);
     meter(rms,peak,bar);
     draw(data);
     frames = rms>=0.00316 ? frames+1 : 0;
@@ -527,6 +531,7 @@ $("panic").onclick=()=>{
   $("mute").checked=true;
   silence("緊急ミュート");
   stop();
+  guide?.interrupt("緊急停止しました。音量を下げてから再開してください。");
   log("緊急ミュート / 入出力停止");
   toast("全出力とマイクを停止しました");
 };
@@ -553,6 +558,7 @@ function measureOutput(r){
     const gain=r.raw ? (player.muted ? 0 : elementVolume ? player.volume : 1) : 1;
     for(const x of data){sum+=(x*gain)**2;peak=Math.max(peak,Math.abs(x*gain));}
     const level=db(Math.sqrt(sum/data.length));
+    if (!r.test) guide?.output(level);
     $("out").value=Math.max(-60,level);
     show("outDb",(Number.isFinite(level)?level.toFixed(1):"−∞")+" dBFS");
     if(peak>=0.99) clipping("出力");
@@ -595,7 +601,7 @@ async function connect(r,node){
   r.meter=c.createAnalyser();
   r.meter.fftSize=1024;
   if(r.raw){
-    if(!elementVolume && (!$("low").checked || !document.body.classList.contains("testing"))) {
+    if(!elementVolume && (!$("low").checked || (!document.body.classList.contains("testing") && !guide?.active()))) {
       throw new Error("LABで端末音量の確認が必要です。方式03ではアプリの音量を使えます。");
     }
     if(elementVolume) player.volume=0;
@@ -694,7 +700,7 @@ $("test").onclick=async () => {
 
     osc.onended=() => {
       if (job!==tone) return;
-      setTimeout(()=>{if(job===tone){$("answers").hidden=false; endTone();}},job.element ? 350 : 0);
+      setTimeout(()=>{if(job===tone){$("answers").hidden=false; endTone(); guide?.played();}},job.element ? 350 : 0);
     };
     osc.start(t);
     osc.stop(t+0.3);
@@ -731,7 +737,7 @@ $("clear").onclick=()=>{show("log",""); $("manual").hidden=true; $("manual").val
 window.addEventListener("pagehide",()=>{
   stop();
   endTone();
-  ctx?.close?.().catch(e=>log(e.message));
+  closeContext();
 });
 setInterval(()=>{
   readSession();
@@ -770,7 +776,7 @@ $("save").onclick=()=>{
     return toast("成功には原音モニターの接続と、ヘッドセット入力・本体出力の確認が必要です");
   }
   const entry={
-    number:historyRows.length+1,date:new Date().toISOString(),version:"0.2.0",gear:$("gear").value,
+    number:historyRows.length+1,date:new Date().toISOString(),version:"0.3.0",gear:$("gear").value,
     session:readSession(),method:method(),requested:constraints(),settings:settingsNow,
     microphone:session?.track?.label||result.マイク名,enabled:session?.track?.enabled??false,
     devices:devices.map(({kind,label,deviceId,groupId})=>({kind,label,deviceId,groupId})),
@@ -779,6 +785,12 @@ $("save").onclick=()=>{
     volume:$("volume").disabled ? "端末側" : $("volume").value,muted:$("mute").checked,test:result["出力先（本人回答）"],
     input,output,verdict,notes:$("notes").value,errors:errors.slice(),browser:ua
   };
+  record(entry);
+  errors.length=0;
+  $("notes").value="";
+  $("verdict").value=unknown;
+};
+function record(entry){
   historyRows.push(entry);
   try{
     if(storageFailed) throw new Error("履歴を読み込めません");
@@ -789,20 +801,17 @@ $("save").onclick=()=>{
     toast("一時記録のみです。ページを閉じる前に書き出してください");
   }
   log("実験 #"+entry.number+" "+verdict);
-  errors.length=0;
   renderHistory();
-  $("notes").value="";
-  $("verdict").value=unknown;
-};
+}
 function csvField(value){
   let text=typeof value==="object" ? JSON.stringify(value) : String(value);
   if(/^[\s]*[=+@-]/.test(text)) text="'"+text;
   return '"'+text.replaceAll('"','""')+'"';
 }
 function download(format){
-  const keys=Object.keys(historyRows[0]);
+  const keys=[...new Set(historyRows.flatMap(row=>Object.keys(row)))];
   const json=format==="json";
-  const body=json ? JSON.stringify(historyRows,null,2) : "\ufeff"+[keys,...historyRows.map(row=>keys.map(k=>row[k]))].map(row=>row.map(csvField).join(",")).join("\r\n");
+  const body=json ? JSON.stringify(historyRows,null,2) : "\ufeff"+[keys,...historyRows.map(row=>keys.map(k=>row[k]??""))].map(row=>row.map(csvField).join(",")).join("\r\n");
   const link=document.createElement("a");
   link.href=URL.createObjectURL(new Blob([body],{type:json?"application/json":"text/csv;charset=utf-8"}));
   link.download="route-lab-"+Date.now()+"."+format;
@@ -818,6 +827,61 @@ deviceMenus();
 readSession();
 updatePath();
 
+function closeContext(){
+  if(!ctx) return;
+  ctx.onstatechange=null;
+  ctx.close?.().catch(e=>log(e.message));
+  ctx=null;
+  contextInfo();
+}
+function shutdown(){
+  silence("安全停止");
+  stop();
+  closeContext();
+  $("low").checked=false;
+}
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden){
+    shutdown();
+    guide?.interrupt("画面を離れたため停止しました。音量と接続を確認してください。");
+  }
+});
+function configure(type,way,requested){
+  shutdown();
+  if(sinkBusy) return "出力先の変更中です";
+  if(!Audio?.prototype.createAnalyser || !Audio.prototype.createOscillator) return "Web Audio 未対応";
+  if(way!=="web" && (!Audio.prototype.createMediaStreamDestination || !("srcObject" in player))) return "音声要素への出力が未対応";
+  if($("type").disabled && type!=="auto") return "音声セッションの変更が未対応";
+  $("type").value=type;
+  $("method").value=way;
+  $("volume").value=5;
+  $("mute").checked=false;
+  for(const key of flags) $(key).checked=requested?.[key]??true;
+  const id=requested?.deviceId?.exact || "";
+  $("input").value=id;
+  if(id && $("input").value!==id) return "保存時のマイクが一覧にありません";
+  if(!$("type").disabled){
+    audioSession.type=type;
+    if(readSession().actual!==type) return "セッションの取得値が要求と異なります";
+  }
+  updatePath();
+  log("ガイド設定 "+type+" / "+way);
+  return "";
+}
+guide=initGuide({
+  $,show,log,toast,copy,download,record,historyRows,configure,shutdown,silence,switchView,
+  systemVolume:!elementVolume,
+  state:()=>({
+    mic:!!session?.ready && session.track.readyState==="live" && !session.track.muted && ctx?.state==="running",
+    pending:!!session && !session.track, track:!!session?.track,
+    monitor:!!session?.on, playing:!!tone, busy:!!route, suspended:!!ctx && ctx.state!=="running"
+  }),
+  snapshot:()=>({
+    session:sessionInfo(),requested:constraints(),settings:settingsNow,microphone:result.マイク名,
+    devices:devices.map(({kind,label,deviceId,groupId})=>({kind,label,deviceId,groupId})),
+    latency:result.推定遅延,api:apis,browser:ua,os:result.OS情報,sinkRead:sinkValue()
+  })
+});
 draw();
 controls();
 inspect();

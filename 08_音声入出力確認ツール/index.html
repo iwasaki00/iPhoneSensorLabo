@@ -5,9 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>音声入出力確認ツール</title>
 <link rel="stylesheet" href="style.css">
+<script defer src="guide.js"></script>
 <script defer src="main.js"></script>
 </head>
-<body>
+<body data-view="easy">
 <svg hidden xmlns="http://www.w3.org/2000/svg">
  <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0014 0v-2M12 19v3M9 22h6"/></symbol>
  <symbol id="phones" viewBox="0 0 24 24"><path d="M3 16v-4a9 9 0 0118 0v4"/><rect x="3" y="13" width="5" height="8" rx="2"/><rect x="16" y="13" width="5" height="8" rx="2"/></symbol>
@@ -15,12 +16,14 @@
  <symbol id="refresh-icon" viewBox="0 0 24 24"><path d="M21 4v6h-6M3 20v-6h6M21 10A9 9 0 005 6M3 14a9 9 0 0016 4"/></symbol>
 </svg>
 <main>
-<header><small class="version">AUDIO ROUTE LAB　/　v0.2.0</small><div class="row"><h1><svg viewBox="0 0 32 32"><path d="M4 14v4m6-10v16m6-21v26m6-19v12m6-9v6"/></svg>音声入出力確認ツール</h1><span id="status" role="status">未開始</span></div>
+<header><small class="version">AUDIO ROUTE LAB　/　v0.3.0 — EASY TEST GUIDE</small><div class="row"><h1><svg viewBox="0 0 32 32"><path d="M4 14v4m6-10v16m6-21v26m6-19v12m6-9v6"/></svg>音声入出力確認ツール</h1><span id="status" role="status">未開始</span></div>
 <p>HTTPS 接続が必要です。「マイクを開始」を押し、マイクの使用を許可してください。</p></header>
-<nav><button id="normal" aria-pressed="true">音声診断</button><button id="lab" aria-pressed="false">ROUTE LAB</button></nav>
+<nav><button id="easy" aria-pressed="true">かんたん検証</button><button id="normal" aria-pressed="false">音声診断</button><button id="lab" aria-pressed="false">ROUTE LAB</button><button id="results" aria-pressed="false">検証結果</button></nav>
 <div class="safety"><span id="clip" role="alert">出力待機中</span><button id="panic">■ 緊急ミュート</button></div>
 <div role="alert" id="error"></div><div role="status" id="notice"></div>
 <button hidden id="resume">音声処理を再開</button>
+<div id="guide"></div>
+<div id="diagnostics" hidden>
 <section class="lab">
 <div class="row"><h2>AUDIO ROUTE LAB</h2><small id="lat"></small></div>
 <div class="fields">
@@ -109,6 +112,7 @@
 <h2>診断ログ</h2><pre id="log"></pre>
 <div class="pair"><button id="copyLog">ログをコピー</button><button id="clear">ログを消去</button></div>
 </section>
+</div>
 <textarea hidden readonly id="manual" aria-label="手動コピー用テキスト"></textarea>
 <div role="status" id="toast"></div>
 </main>
