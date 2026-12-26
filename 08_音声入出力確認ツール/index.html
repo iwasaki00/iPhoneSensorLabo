@@ -15,10 +15,30 @@
  <symbol id="refresh-icon" viewBox="0 0 24 24"><path d="M21 4v6h-6M3 20v-6h6M21 10A9 9 0 005 6M3 14a9 9 0 0016 4"/></symbol>
 </svg>
 <main>
-<header><div class="row"><h1><svg viewBox="0 0 32 32"><path d="M4 14v4m6-10v16m6-21v26m6-19v12m6-9v6"/></svg>音声入出力確認ツール</h1><span id="status" role="status">未開始</span></div>
+<header><small class="version">AUDIO ROUTE LAB　/　v0.2.0</small><div class="row"><h1><svg viewBox="0 0 32 32"><path d="M4 14v4m6-10v16m6-21v26m6-19v12m6-9v6"/></svg>音声入出力確認ツール</h1><span id="status" role="status">未開始</span></div>
 <p>HTTPS 接続が必要です。「マイクを開始」を押し、マイクの使用を許可してください。</p></header>
+<nav><button id="normal" aria-pressed="true">音声診断</button><button id="lab" aria-pressed="false">ROUTE LAB</button></nav>
+<div class="safety"><span id="clip" role="alert">出力待機中</span><button id="panic">■ 緊急ミュート</button></div>
 <div role="alert" id="error"></div><div role="status" id="notice"></div>
 <button hidden id="resume">音声処理を再開</button>
+<section class="lab">
+<div class="row"><h2>AUDIO ROUTE LAB</h2><small id="lat"></small></div>
+<div class="fields">
+<label>接続機器（手動）<select id="gear"></select></label>
+<label>再生方式<select id="method"><option value="web">01　AudioContext.destination</option><option value="raw">02　音声要素直結</option><option value="bridge">03　StreamDestination 経由</option></select></label>
+<label>音声セッション要求<select id="type"><option>auto</option><option>playback</option><option>play-and-record</option><option>ambient</option><option>transient</option><option>transient-solo</option></select></label>
+<label>入力マイク<select id="input"></select></label>
+</div>
+<p id="actual"></p><p id="path"></p>
+<label hidden id="systemOnly" class="warn"><input type="checkbox" id="low">直結時は端末音量のみ有効です。端末音量を最小にしてからチェックしてください。</label>
+<details open><summary>入力処理　<small>要求 / 取得値</small></summary>
+<div id="constraints"></div>
+<p>マイク設定を変えると入力を停止します。「マイクを開始」で再取得してください。</p></details>
+<details open><summary>出力デバイス</summary>
+<select id="output" aria-label="出力デバイス"></select>
+<div class="pair"><button id="apply">指定を試す</button><button id="choose">OSで選択</button></div>
+<p id="sink"></p><p>APIが要求を受理しても、実際の出力先は耳で確認してください。</p></details>
+</section>
 <div class="console">
 <section class="input">
 <div class="row"><h2><svg><use href="#mic"/></svg>マイク入力</h2><small id="rate">— Hz</small></div>
@@ -30,6 +50,9 @@
 <canvas id="wave" width="800" height="208" aria-label="マイクの時間波形"></canvas>
 <div class="stats"><div>現在値<b id="level">0%</b></div><div>ピーク<b id="peak">0%</b></div><div>RMS<b id="rms">0.0000</b></div></div>
 </div>
+<div class="lab"><div class="row"><b>出力信号</b><span id="outDb">−∞ dBFS</span></div>
+<meter id="out" min="-60" max="0" value="-60"></meter>
+<p>アプリ内部のデジタル信号です。物理スピーカーの音量は測定できません。</p></div>
 <div class="pair"><button class="primary" id="start"><svg><use href="#mic"/></svg>マイクを開始</button><button id="stop" disabled><span class="square"></span>マイクを停止</button></div>
 </section>
 <div class="side">
@@ -53,6 +76,21 @@
 </section>
 </div>
 </div>
+<section class="lab">
+<div class="row"><h2>実機確認結果</h2><small id="number"></small></div>
+<p>ヘッドセットのマイクから本体スピーカーへ、自分の声が戻ったかを記録します。テスト音だけの確認は「未確認」にしてください。</p>
+<div class="fields">
+<label>確認した入力元<select id="heardIn"></select></label>
+<label>確認した出力先<select id="heardOut"></select></label>
+<label>原音モニターの判定<select id="verdict"><option>未確認</option><option>成功</option><option>失敗</option></select></label>
+<label>備考<input type="text" id="notes" placeholder="機器名・音の途切れなど"></label>
+</div>
+<p>機器名・IDを含む結果をこのブラウザに保存します。音声は保存しません。</p>
+<button class="primary" id="save">実験を記録</button>
+<details><summary>実験履歴・書き出し <small id="count"></small></summary>
+<div class="pair"><button id="json">JSONを保存</button><button id="csv">CSVを保存</button></div>
+<div id="history"></div></details>
+</section>
 <section class="devices">
 <div class="row"><h2>デバイス情報</h2><button id="refresh"><svg><use href="#refresh-icon"/></svg>デバイス情報を再取得</button></div>
 <details><summary>マイクの詳細・音声設定</summary><dl id="track"></dl></details>
@@ -62,7 +100,7 @@
 <details><summary>AudioContext・遅延 <small id="delay"></small></summary>
 <dl id="context"></dl><p>推定合計は入力 latency、baseLatency、outputLatency の合計です。実測値ではなく参考値です。</p></details>
 </section>
-<section>
+<section id="summary">
 <div class="row"><h2>診断結果</h2><button id="copy">診断結果をコピー</button></div>
 <p>各項目は直近の試行結果です。モニターの成功は音声経路の接続を示します。</p>
 <dl id="report"></dl>
