@@ -10,92 +10,71 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <main class="app-shell">
-    <header class="hero">
+  <main class="app-shell lab-menu">
+    <header>
       <p class="eyebrow">iPhone Sensor Lab</p>
       <h1>iPhoneセンサー実験室</h1>
-      <p class="lead">
-        iPhone Safariでカメラ、各種センサー、GPS、音声入出力を確認するための入口ページです。
-      </p>
     </header>
-
-    <section class="menu-home" aria-label="実験メニュー">
-      <a class="menu-card" href="01_camera/">
-        <p class="card-kicker">Camera Lab</p>
-        <h2>カメラ実験</h2>
-        <p class="card-copy">カメラ映像表示と手指認識実験をまとめています。</p>
-        <ul class="link-list">
-          <li>カメラ映像表示</li>
-          <li>手指認識実験</li>
-        </ul>
+    <nav class="menu-home" aria-label="実験メニュー（新着順）">
+      <a class="menu-card" href="08_音声入出力確認ツール/">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 15v-3a9 9 0 0 1 18 0v5a4 4 0 0 1-4 4h-4"/>
+          <rect x="3" y="12" width="4" height="7" rx="2"/>
+          <rect x="17" y="12" width="4" height="6" rx="2"/>
+        </svg>
+        <div><h2>08_音声入出力確認ツール</h2><p>本体とヘッドセットの入出力を比較</p></div>
       </a>
-
       <a class="menu-card" href="02_カメラ認識実験室/dist/">
-        <p class="card-kicker">Camera Vision Lab · Version 1.0.0</p>
-        <h2>カメラ認識実験室</h2>
-        <p class="card-copy">物体・色・動き・図形・人物領域を端末内で認識し、背景や髪・服の加工を実験します。映像は外部送信しません。</p>
-        <ul class="link-list">
-          <li>物体認識・色認識・動体検出・図形認識</li>
-          <li>人物切り抜き・部位別マスク・背景／部分加工</li>
-          <li>映像FPS・描画FPS・認識FPS・処理時間</li>
-        </ul>
-      </a>
-
-      <a class="menu-card" href="03_sensor/">
-        <p class="card-kicker">Sensor Lab</p>
-        <h2>センサー実験</h2>
-        <p class="card-copy">傾き、加速度、GPS、画面の向き、端末情報を確認できます。</p>
-        <ul class="link-list">
-          <li>傾き・加速度</li>
-          <li>GPS</li>
-          <li>画面の向き</li>
-          <li>端末情報</li>
-        </ul>
-      </a>
-
-      <a class="menu-card" href="04_map-tracker/">
-        <p class="card-kicker">Map Tracker</p>
-        <h2>GPSマップ実験</h2>
-        <p class="card-copy">現在地、速度、精度、移動距離、移動軌跡をリアルタイム表示します。</p>
-        <ul class="link-list">
-          <li>Leaflet + OpenStreetMap</li>
-          <li>PWA / オフライン表示</li>
-          <li>追従・軌跡・表示設定</li>
-        </ul>
-      </a>
-
-      <a class="menu-card" href="05_audio-diagnostics/">
-        <p class="card-kicker">Audio Diagnostics</p>
-        <h2>音声入出力実験</h2>
-        <p class="card-copy">マイク入力、音量、波形、モニター出力、音声デバイスと遅延を診断します。</p>
-        <ul class="link-list">
-          <li>マイク音量・波形表示</li>
-          <li>モニター／テスト音出力</li>
-          <li>デバイス・対応API診断</li>
-        </ul>
-      </a>
-
-      <a class="menu-card" href="06_torch-strobe/">
-        <p class="card-kicker">Torch / Strobe Laboratory</p>
-        <h2>ライト・ストロボ実験</h2>
-        <p class="card-copy">背面カメラのLEDライト、周期点滅、動画録画、実行周期を診断します。</p>
-        <ul class="link-list">
-          <li>Torch API ON/OFF・連続点灯</li>
-          <li>0.5〜60Hzストロボ・周期測定</li>
-          <li>MediaRecorder・録画中ライト操作</li>
-        </ul>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 8V4h5m8 0h5v4M3 16v4h5m8 0h5v-4M5 12q7-10 14 0-7 10-14 0Z"/>
+          <circle cx="12" cy="12" r="2"/>
+        </svg>
+        <div><h2>カメラ認識実験室</h2><p>物体・色・動きの認識と背景加工</p></div>
       </a>
       <a class="menu-card" href="07_air-gap/">
-        <p class="card-kicker">Signal Lab · Version 0.1.0</p>
-        <h2>エアギャップ通信実験室</h2>
-        <p class="card-copy">指定周波数の発生、マイク受信とFFT解析、高周波帯域の実測を行います。</p>
-        <ul class="link-list">
-          <li>100〜20,000Hz Sine波・スイープ</li>
-          <li>ターゲット検出・波形・スペクトル</li>
-          <li>測定ログ・CSV出力</li>
-        </ul>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="2"/>
+          <path d="M8 8a6 6 0 0 0 0 8m8-8a6 6 0 0 1 0 8M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/>
+        </svg>
+        <div><h2>エアギャップ通信</h2><p>音の送受信と周波数解析</p></div>
       </a>
-    </section>
+      <a class="menu-card" href="06_torch-strobe/">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M6 7h12v3l-3 4v7H9v-7l-3-4ZM6 10h12M12 2v2M5 3l2 1.5M19 3l-2 1.5M12 15v1"/>
+        </svg>
+        <div><h2>ライト・ストロボ</h2><p>LEDの点灯・点滅と動画録画</p></div>
+      </a>
+      <a class="menu-card" href="05_audio-diagnostics/">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M2 11v2m4-6v10m4-14v18m4-13v8m4-11v14m4-9v4"/>
+        </svg>
+        <div><h2>音声診断</h2><p>マイク音量・波形・遅延の測定</p></div>
+      </a>
+      <a class="menu-card" href="04_map-tracker/">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/>
+          <circle cx="12" cy="10" r="3"/>
+        </svg>
+        <div><h2>GPSマップ</h2><p>現在地・速度・移動軌跡の表示</p></div>
+      </a>
+      <a class="menu-card" href="03_sensor/">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <g transform="rotate(25 12 12)">
+            <rect x="7" y="3" width="10" height="18" rx="2"/>
+            <path d="M11 18h2"/>
+          </g>
+          <path d="M3 9q1-4 5-6m13 12q-1 4-5 6"/>
+        </svg>
+        <div><h2>端末センサー</h2><p>傾き・加速度・画面の向きを確認</p></div>
+      </a>
+      <a class="menu-card" href="01_camera/">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 7h3l2-3h6l2 3h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/>
+          <circle cx="12" cy="13" r="4"/>
+        </svg>
+        <div><h2>カメラ実験</h2><p>映像の表示と手指の認識</p></div>
+      </a>
+    </nav>
   </main>
 </body>
 </html>
