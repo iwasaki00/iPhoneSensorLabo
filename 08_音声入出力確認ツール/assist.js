@@ -35,77 +35,287 @@ function initAssist({$,show,log,copy,toast,leave}){
     notice=value;
     show("haMessage",value);
   }
-  function live(){
-    return !!job?.output && job.ready;
+  // One owner for the stream. All asynchronous completions check this job.
+  const stats={devicechange:0,micStops:0,processingStops:0};
+  const events=[],stops=[],runs=[];
+  let phase="停止中",serial=0,lastStop,lastError="",lastEvent="",recovery=false,revision=0;
+  const reasons={
+    USER_STOP:"操作で停止",EMERGENCY_STOP:"緊急停止",VIEW_CHANGE:"画面の切り替え",
+    STEP_CHANGE:"確認手順の切り替え",TEST_COMPLETE:"テスト音の終了",MIC_RESELECT:"マイクの選び直し",
+    DEVICE_CHANGE:"機器一覧の変更",TRACK_ENDED:"マイク入力の終了",TRACK_MUTED:"マイク入力の一時停止",
+    AUDIO_CONTEXT_INTERRUPTED:"音声処理の中断",AUDIO_SESSION_INTERRUPTED:"端末の音声利用の中断",
+    AUDIO_ROUTE_UNCONFIRMED:"出力先を確認できません",PAGE_HIDDEN:"画面が非表示になりました",
+    INITIALIZATION_ERROR:"開始できませんでした",SIGNAL_ERROR:"信号の異常",PLAYER_STOP:"再生の中断",UNKNOWN:"原因不明"
+  };
+  function trace(event,extra={}){
+    const entry={time:new Date().toISOString(),job:job?.id??null,phase,event,...extra};
+    events.push(entry);
+    if(events.length>120) events.shift();
+    lastEvent=event;
+    if(extra.error) lastError=extra.error;
+    return entry;
   }
-  function stop(reason=""){
+  function transition(next){
+    phase=next;
+    show("haState",next);
+    $("haState").className=next==="集音中"?"active":"";
+  }
+  function live(){return !!job?.output && job.audible;}
+  function sessionState(){
+    try{return {type:audioSession?.type??null,state:audioSession?.state??null};}
+    catch{return {type:null,state:null};}
+  }
+  function trackInfo(j){
+    const t=j?.stream?.getAudioTracks()[0];
+    if(!t) return null;
+    let s={};
+    try{s=t.getSettings?.()||{};}catch{}
+    return {trackId:t.id,id:s.deviceId||"",groupId:s.groupId||"",name:t.label||"",
+      readyState:t.readyState,muted:t.muted,enabled:t.enabled,active:t.readyState==="live"&&!t.muted&&t.enabled};
+  }
+  function sink(j){
+    const id=(j?.player||j?.ctx)?.sinkId;
+    return typeof id==="string"?id:null;
+  }
+  async function list(){
+    if(!media?.enumerateDevices) return [];
+    return (await media.enumerateDevices()).filter(d=>d.kind.startsWith("audio"))
+      .map(({kind,deviceId,groupId,label})=>({kind,deviceId,groupId,label}));
+  }
+  const fingerprint=ds=>JSON.stringify(ds.map(d=>JSON.stringify(d)).sort());
+  function snapshot(j,devices=j?.devices??null){
+    return {devices,track:trackInfo(j),context:j?.ctx?.state??null,session:sessionState(),sinkId:sink(j),
+      outputCandidates:devices?.filter(d=>d.kind==="audiooutput")??null};
+  }
+  function elapsed(j){return Math.round(performance.now()-j.started);}
+  function levels(j){return {input:j?.haIn??0,output:j?.haOut??0};}
+  function duration(r){return r?Math.round((r.end??performance.now())-r.start):0;}
+  function milestones(r){
+    if(!r) return;
+    for(const sec of [10,30,60]){
+      if(duration(r)>=sec*1000 && !r.checks[sec]){
+        r.checks[sec]={time:new Date().toISOString(),...levels(job)};
+        trace(sec+"秒継続");
+      }
+    }
+  }
+  function mute(j){
+    if(!j) return;
+    if(j.run && !j.run.end){j.run.end=performance.now();milestones(j.run);}
+    j.audible=false;
+    if(j.player) j.player.muted=true;
+    if(j.out){j.out.gain.cancelScheduledValues(0);j.out.gain.value=0;}
+    if(j.toneGain){j.toneGain.cancelScheduledValues(0);j.toneGain.value=0;}
+  }
+  function detach(stream){
+    stream?.getTracks().forEach(t=>{
+      t.onmute=t.onunmute=t.onended=null;
+      t.stop();
+    });
+  }
+  function stop(code="UNKNOWN",caller="unknown",event="unknown",reason="",error="",after){
+    revision++;
     const j=job;
+    const abnormal=!["USER_STOP","VIEW_CHANGE","STEP_CHANGE","TEST_COMPLETE","MIC_RESELECT"].includes(code);
+    if(j || code==="EMERGENCY_STOP"){
+      mute(j);
+      const info=trace(event,{code,caller,reason:reason||reasons[code],elapsedMs:j?elapsed(j):0,
+        sinceMicMs:j?.micAt!=null?Math.round(performance.now()-j.micAt):null,
+        continuousMs:duration(j?.run),beforeInterruption:j?.originalPhase??phase,before:j?.baseline??(j?snapshot(j):null),after:after||snapshot(j),
+        visibility:document.visibilityState,levels:j?.preMute??levels(j),error,kind:j?.kind,
+        plan:plans[plan],mode,boost,volume});
+      stops.push(info);
+      if(stops.length>40) stops.shift();
+      if(j?.kind!=="tone" && !(j?.kind==="input" && recovery && !abnormal) || abnormal) lastStop=info;
+      // Preserve the synchronous stop snapshot. Enumeration may resolve after a new run starts.
+      if(abnormal && !after && j && !document.hidden){
+        list().then(devices=>{info.afterEnumeration={time:new Date().toISOString(),devices};})
+          .catch(e=>{info.enumerationError=e.message;});
+      }
+      if(abnormal) lastError=error||info.reason;
+      log("集音器 "+code+" "+caller+" / "+event+" "+info.reason);
+    }
     job=null;
     if(j){
       cancelAnimationFrame(j.frame);
       clearInterval(j.watch);
       clearTimeout(j.timer);
-      if(j.out){j.out.gain.cancelScheduledValues(0);j.out.gain.value=0;}
-      if(j.player){j.player.muted=true;j.player.pause();j.player.srcObject=null;}
-      j.stream?.getTracks().forEach(t=>t.stop());
-      j.dest?.stream.getTracks().forEach(t=>t.stop());
-      for(const n of j.nodes) {try{n.disconnect();}catch{}}
-      if(j.ctx){j.ctx.onstatechange=null;j.ctx.close().catch(e=>log(e.message));}
-      log("集音器 停止 "+reason);
+      clearTimeout(j.debounce);
+      clearTimeout(j.deadline);
+      if(j.player){
+        j.player.onpause=j.player.onerror=j.player.onended=null;
+        j.player.pause();j.player.srcObject=null;
+      }
+      if(j.stream) stats.micStops++;
+      if(j.ctx && j.kind!=="tone") stats.processingStops++;
+      detach(j.stream);
+      detach(j.dest?.stream);
+      for(const n of j.nodes){try{n.disconnect();}catch{}}
+      if(j.ctx){
+        j.ctx.onstatechange=null;
+        j.ctx.removeEventListener?.("sinkchange",deviceNotification);
+        j.ctx.close().catch(e=>trace("close",{error:e.message}));
+      }
     }
+    transition(abnormal?(/ERROR$/.test(code)?"エラー":"安全停止"):"停止中");
     boost=1;volume=5;
     if(reason) message(reason);
   }
-  function interrupt(reason,changed=false){
-    const wasActive=!!job;
-    stop(reason);
-    if(changed){
-      invalid=true;
-      selected="";
-      candidates=[];
-      if(view==="check" && step>1 && step<6){step=2;record={gear:record.gear,errors:record.errors};}
-    }
-    if(view==="advanced") return;
-    if(view==="check" && step===5 && wasActive) step=4;
-    if(view==="check" && step<6 && step>=2){
-      if(step===2) delete record.played;
-      if(step===4) delete record.heard;
+  function interrupt(code,caller,event,reason,error="",after){
+    if(!job && code!=="EMERGENCY_STOP") return;
+    const changed=["DEVICE_CHANGE","AUDIO_ROUTE_UNCONFIRMED","TRACK_ENDED"].includes(code);
+    stop(code,caller,event,reason,error,after);
+    recovery=true;
+    if(changed){invalid=true;candidates=[];heard=false;probe=false;needTone=true;}
+    if(view==="check" && step>1 && step<6){
       record.errors?.push(reason);
+      if(changed){step=2;delete record.played;delete record.input;}
+      if(step===5) step=4;
+      if(step===4) delete record.heard;
     }
     render();
   }
-  const routeWarning="イヤホンの接続かマイクが変わった可能性があります。停止しました。接続を確認し、動作確認をやり直してください。";
-  media?.addEventListener?.("devicechange",()=>{if(view!=="advanced") interrupt(routeWarning,true);});
-  document.addEventListener("visibilitychange",()=>{
+  function hidden(event){
     if(view==="advanced") return;
-    if(document.hidden) interrupt("画面を離れたため停止しました。");
-    else if(!job) interrupt("停止中です。接続と端末音量を確認してから開始してください。");
-  });
-  window.addEventListener("pagehide",()=>{if(view!=="advanced") interrupt("ページを離れたため停止しました。");});
-  audioSession?.addEventListener?.("statechange",()=>{
-    if(job && audioSession.state==="interrupted") interrupt("通話などで音声が中断されました。");
-  });
-  function trackInfo(j){
-    const t=j.stream.getAudioTracks()[0];
-    return {id:t.getSettings?.().deviceId||"",name:t.label||"",active:t.readyState==="live"&&!t.muted&&t.enabled};
+    if(document.hidden || event.type==="pagehide"){
+      interrupt("PAGE_HIDDEN","hidden",event.type,"画面を離れたため停止しました。接続を確認してから再開してください。");
+    }else trace("画面復帰・自動再開なし");
   }
-  const list=async()=>media?.enumerateDevices ? (await media.enumerateDevices()).filter(d=>d.kind.startsWith("audio")):[];
-  const fingerprint=ds=>ds.map(d=>[d.kind,d.deviceId,d.label,d.groupId].join("|")).sort().join("\n");
+  window.addEventListener("pagehide",hidden);
+  function sessionChanged(){
+    trace("Audio Session "+sessionState().state);
+    if(job && sessionState().state==="interrupted")
+      interrupt("AUDIO_SESSION_INTERRUPTED","sessionChanged","statechange","通話などで音声が中断されました。");
+  }
+  function checkState(j,event,caller){
+    if(j!==job) return false;
+    const track=trackInfo(j);
+    if(document.hidden) interrupt("PAGE_HIDDEN",caller,event,"画面が非表示になりました。");
+    else if(!track || track.readyState!=="live" || !track.enabled)
+      interrupt("TRACK_ENDED",caller,event,"マイクの入力が終了しました。");
+    else if(track.muted) interrupt("TRACK_MUTED",caller,event,"マイク入力が一時停止しました。");
+    else if(j.ctx.state!=="running") interrupt("AUDIO_CONTEXT_INTERRUPTED",caller,event,"音声処理が中断されました。");
+    else if(sessionState().state==="interrupted") interrupt("AUDIO_SESSION_INTERRUPTED",caller,event,"通話などで音声が中断されました。");
+    else if(j.player?.paused) interrupt("PLAYER_STOP",caller,event,"再生が中断されました。");
+    return j===job;
+  }
+  function routeDifference(before,after){
+    const a=before.track,b=after.track;
+    if(a?.trackId!==b?.trackId || a?.id!==b?.id || a?.name!==b?.name || a?.groupId!==b?.groupId) return "使用中のマイク情報が変わりました。";
+    if(before.sinkId!==after.sinkId) return "出力先の情報が変わりました。";
+    if(fingerprint(before.outputCandidates||[])!==fingerprint(after.outputCandidates||[])) return "出力機器の一覧が変わりました。";
+    if(fingerprint(before.devices||[])!==fingerprint(after.devices||[])) return "入力機器の一覧が変わりました。";
+    return "";
+  }
+  function changedRoute(j,ds,event,caller){
+    const after=snapshot(j,ds);
+    const reason=routeDifference(j.baseline,after);
+    if(!reason) return false;
+    interrupt("DEVICE_CHANGE",caller,event,reason+" 接続を確認してください。","",after);
+    return true;
+  }
+  function unresolved(j,caller,event,error=""){
+    if(j===job) interrupt("AUDIO_ROUTE_UNCONFIRMED",caller,event,"イヤホンへの出力を確認できないため停止しました。端末音量を下げて再確認してください。",error);
+  }
+  function deviceNotification(e){
+    if(view==="advanced") return;
+    const event=e.type;
+    if(event==="devicechange") stats.devicechange++;
+    const j=job;
+    if(!j){trace(event+"（停止中）");if(heard||probe){heard=false;probe=false;needTone=true;}if(view==="home") render();return;}
+    // Cut output synchronously, including during the debounce window.
+    j.originalPhase??=phase;
+    j.preMute??=levels(j);
+    mute(j);
+    j.changes++;
+    trace(event,{count:j.changes,elapsedMs:elapsed(j)});
+    if(j.kind==="tone") return unresolved(j,"deviceNotification",event);
+    if(!j.ready) return; // settle() checks live inputs and route before opening gain
+    j.held=true;
+    transition("デバイス状態再確認中");
+    render();
+    clearTimeout(j.debounce);
+    j.deadline??=setTimeout(()=>unresolved(j,"deviceNotification",event,"再確認タイムアウト"),3500);
+    const revision=j.changes;
+    j.debounce=setTimeout(async()=>{
+      try{
+        const ds=await list();
+        if(j!==job||revision!==j.changes) return;
+        if(!checkState(j,event,"deviceNotification")||changedRoute(j,ds,event,"deviceNotification")) return;
+        clearTimeout(j.deadline);j.deadline=null;
+        j.devices=ds;
+        trace("一覧とトラックに変化なし",{sinkId:sink(j)});
+        const id=sink(j);
+        if(j.output && (!id || id==="default" || !ds.some(d=>d.kind==="audiooutput"&&d.deviceId===id)))
+          return unresolved(j,"deviceNotification",event);
+        j.held=false;
+        if(j.output) requestConfirmation(j);
+        else {transition("入力確認中");render();}
+      }catch(e){if(revision===j.changes) unresolved(j,"deviceNotification",event,e.message);}
+    },350);
+  }
   function watch(j){
     j.watch=setInterval(async()=>{
-      if(j!==job||j.polling) return;
+      if(j!==job || !checkState(j,"poll","watch") || j.polling || j.held) return;
+      const revision=j.changes;
       j.polling=true;
+      const timeout=setTimeout(()=>{if(revision===j.changes) unresolved(j,"watch","poll","機器取得タイムアウト");},3000);
       try{
-        const t=trackInfo(j);
-        if(!t.active||t.id!==j.input.id||t.name!==j.input.name||j.ctx.state!=="running"||j.player?.paused){
-          interrupt(routeWarning,true);
-          return;
-        }
         const ds=await list();
-        if(j===job && fingerprint(ds)!==j.fingerprint) interrupt(routeWarning,true);
-      }catch{if(job===j) interrupt("接続を確認できないため停止しました。",true);}
-      finally{j.polling=false;}
+        if(j===job && revision===j.changes) changedRoute(j,ds,"poll","watch");
+      }catch(e){if(revision===j.changes) unresolved(j,"watch","poll",e.message);}
+      finally{clearTimeout(timeout);j.polling=false;}
     },850);
+  }
+  function enable(j){
+    if(j!==job || j.held || !checkState(j,"enable","enable")) return;
+    j.awaiting=false;
+    j.audible=true;
+    j.preMute=null;
+    j.originalPhase=null;
+    boost=1;volume=5;
+    j.run={id:j.id,time:new Date().toISOString(),start:performance.now(),checks:{}};
+    runs.push(j.run);
+    if(runs.length>15) runs.shift();
+    if(j.player) j.player.muted=false;
+    tune(j);
+    transition("集音中");
+    trace("集音開始");
+    recovery=false;
+    message("");
+    render();
+  }
+  function requestConfirmation(j){
+    j.awaiting=true;
+    transition("音声経路確認中");
+    message("音声は止めています。イヤホンが接続され、端末音量が最小であることを確認してください。");
+    render();
+  }
+  async function settle(j){
+    transition("音声経路確認中");
+    j.baseline=snapshot(j);
+    // Require a quiet window after permission, selection and graph creation.
+    while(j===job){
+      const revision=j.changes;
+      await new Promise(resolve=>setTimeout(resolve,500));
+      if(j!==job) return;
+      if(revision!==j.changes || trackInfo(j)?.muted) continue;
+      const ds=await list();
+      if(j!==job) return;
+      if(revision!==j.changes) continue;
+      if(!checkState(j,"initialize","settle")||changedRoute(j,ds,"initialize","settle")) return;
+      j.devices=ds;
+      j.baseline=snapshot(j);
+      clearTimeout(j.timer);
+      j.ready=true;
+      watch(j);
+      meter(j);
+      trace("経路確認完了",{notifications:j.changes});
+      if(!j.output){transition("入力確認中");render();}
+      else if(j.changes || recovery) requestConfirmation(j);
+      else enable(j);
+      return;
+    }
   }
   const likely=d=>/built[ -]?in|internal mic|内蔵|本体マイク|iphone.*(mic|マイク)|(mic|マイク).*iphone/i.test(d.label);
   async function microphone(j){
@@ -113,15 +323,28 @@ function initAssist({$,show,log,copy,toast,leave}){
     const acquire=async id=>{
       const audio={echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:1,latency:{ideal:0.01}};
       if(id) audio.deviceId={exact:id};
+      transition(id?"マイク取得中":"マイク許可待ち");
+      trace("getUserMedia",{selected:!!id});
       const stream=await media.getUserMedia({audio});
-      if(j!==job){stream.getTracks().forEach(t=>t.stop());return false;}
+      if(j!==job){detach(stream);trace("取得が遅れた旧マイクを解放",{retiredJob:j.id,caller:"acquire"});return false;}
       j.stream=stream;
+      j.micAt=performance.now();
+      transition("マイク取得中");
+      const track=stream.getAudioTracks()[0];
+      function trackEvent(e){
+        if(job!==j||j.stream!==stream||e.target!==track) return;
+        trace("track."+e.type,{track:trackInfo(j)});
+        if(e.type==="ended") interrupt("TRACK_ENDED","trackEvent","ended","マイク入力が終了しました。");
+        if(e.type==="mute" && j.ready) interrupt("TRACK_MUTED","trackEvent","mute","マイク入力が一時停止しました。");
+      }
+      track.onended=track.onmute=track.onunmute=trackEvent;
       return true;
     };
     // Labels may only become available after permission. No output during selection.
     if(!await acquire("")) return;
     let ds=await list();
     if(j!==job) return;
+    j.devices=ds;
     candidates=ds.filter(d=>d.kind==="audioinput" && d.deviceId);
     const wanted=selected ? candidates.find(d=>d.deviceId===selected) : candidates.find(likely);
     if(selected&&!wanted){
@@ -130,22 +353,22 @@ function initAssist({$,show,log,copy,toast,leave}){
       throw new Error("保存したマイクが見つかりません。接続を確認し、動作確認をやり直してください。");
     }
     if(wanted && trackInfo(j).id!==wanted.deviceId){
-      j.stream.getTracks().forEach(t=>t.stop());
+      trace("MIC_RESELECT",{caller:"microphone",before:snapshot(j)});
+      detach(j.stream);
       if(!await acquire(wanted.deviceId)) return;
       ds=await list();
       if(j!==job) return;
     }
     j.input=trackInfo(j);
-    if(!j.input.active) throw new Error("マイクが使えません。通話などを終了して再確認してください。");
+    if(!j.input || j.input.readyState!=="live" || !j.input.enabled) throw new Error("マイクが使えません。通話などを終了して再確認してください。");
     if(wanted && j.input.id && wanted.deviceId!==j.input.id) throw new Error("指定したマイクと異なるため停止しました。");
-    j.fingerprint=fingerprint(ds);
+    j.devices=ds;
     j.unavailable=!candidates.some(likely);
-    if(view==="home" && saved.good && saved.good.micName!==j.input.name){
+    if(view==="home" && saved.good && !invalid && saved.good.micName!==j.input.name){
       invalid=true;
       throw new Error("前回と違うマイクです。動作確認で入力元を確認してください。");
     }
-    const track=j.stream.getAudioTracks()[0];
-    track.onended=track.onmute=()=>{if(job===j) interrupt(routeWarning,true);};
+
     if(step===3){
       record.deviceId=wanted?.deviceId||j.input.id;
       record.apiName=j.input.name;
@@ -164,7 +387,7 @@ function initAssist({$,show,log,copy,toast,leave}){
     smooth(j,j.mid.gain,mid);
     smooth(j,j.high.gain,high);
     smooth(j,j.amp.gain,boost);
-    smooth(j,j.out.gain,volume/100);
+    smooth(j,j.out.gain,j.audible?volume/100:0);
   }
   function processor(j){
     const c=j.ctx;
@@ -196,8 +419,9 @@ function initAssist({$,show,log,copy,toast,leave}){
       j.dest=node(j,j.ctx.createMediaStreamDestination());
       j.after.connect(j.dest);
       j.player=document.createElement("audio");
+      j.player.muted=true;
       j.player.srcObject=j.dest.stream;
-      j.player.onpause=j.player.onerror=j.player.onended=()=>{if(job===j) interrupt("再生が中断されました。接続を確認してください。");};
+      j.player.onpause=j.player.onerror=j.player.onended=e=>{if(job===j) interrupt("PLAYER_STOP","output",e.type,"再生が中断されました。");};
       await j.player.play();
     }
   }
@@ -214,6 +438,7 @@ function initAssist({$,show,log,copy,toast,leave}){
         message("大きすぎる音を検出しました。音量を下げ、マイクを音源から離してください。");
       }
       const value=Math.min(100,Math.max(0,Math.round((20*Math.log10(rms)+72)*100/72)));
+      j[id]=value;
       if($(id)){
         $(id).style.transform="scaleX("+value/100+")";
         show(id+"Val",value+"%");
@@ -236,15 +461,19 @@ function initAssist({$,show,log,copy,toast,leave}){
           }
         }
         j.frame=requestAnimationFrame(frame);
-      }catch{interrupt("信号を測定できないため停止しました。");}
+      }catch(e){interrupt("SIGNAL_ERROR","meter","animationframe","信号を測定できないため停止しました。",e.message);}
     }
     j.frame=requestAnimationFrame(frame);
   }
   async function start(kind){
     if(job || document.hidden) return;
+    probe=false;
     delete record.startError;
     message("");
-    const j=job={nodes:[],kind,output:kind==="listen"};
+    revision++;
+    const j=job={id:++serial,started:performance.now(),changes:0,nodes:[],kind,output:kind==="listen"};
+    transition(kind==="tone"?"テスト音":"マイク取得中");
+    trace("開始要求",{kind});
     boost=1;volume=5;
     render();
     try{
@@ -254,26 +483,37 @@ function initAssist({$,show,log,copy,toast,leave}){
         if(audioSession.type!==plans[plan].session) throw new Error("音声設定を適用できませんでした。");
       }
       const c=j.ctx=new Audio({latencyHint:"interactive"});
-      c.onstatechange=()=>{if(j===job && j.ready && c.state!=="running") interrupt("音声処理が中断されました。接続を確認してください。");};
-      j.timer=setTimeout(()=>{if(job===j) interrupt("開始できませんでした。許可と接続を確認してください。");},20000);
+      c.addEventListener?.("sinkchange",deviceNotification);
+      c.onstatechange=()=>{
+        if(j!==job) return;
+        trace("AudioContext "+c.state);
+        if(c.state!=="running" && (j.ready||j.kind==="tone"||c.state==="interrupted"))
+          interrupt("AUDIO_CONTEXT_INTERRUPTED","contextChanged","statechange","音声処理が中断されました。");
+      };
+      j.timer=setTimeout(()=>{
+        if(job!==j) return;
+        if(trackInfo(j)?.muted) interrupt("TRACK_MUTED","start","timeout","マイク入力が停止しています。");
+        else interrupt("INITIALIZATION_ERROR","start","timeout","開始できませんでした。許可と接続を確認してください。","開始タイムアウト");
+      },20000);
       const resume=c.resume();
       if(kind==="tone"){
         await resume;
         if(job!==j) return;
         const osc=node(j,c.createOscillator()),gain=node(j,c.createGain());
+        j.toneGain=gain.gain;
         osc.connect(gain).connect(c.destination);
         osc.frequency.value=440;
         const t=c.currentTime;
         gain.gain.setValueAtTime(0,t);
         gain.gain.linearRampToValueAtTime(.02,t+.04);
         gain.gain.linearRampToValueAtTime(0,t+.35);
-        osc.onended=()=>{if(job===j){stop();record.played=true;render();}};
+        osc.onended=()=>{if(job===j){stop("TEST_COMPLETE","start","oscillator.ended");record.played=true;if(view==="home") probe=true;render();}};
         osc.start(t);osc.stop(t+.36);
         return;
       }
       await Promise.all([resume,microphone(j)]);
       if(j!==job) return;
-      if(c.state!=="running"||document.hidden||!trackInfo(j).active) throw new Error("音声処理を開始できませんでした。");
+      if(c.state!=="running"||document.hidden||trackInfo(j)?.readyState!=="live") throw new Error("音声処理を開始できませんでした。");
       j.before=node(j,c.createAnalyser());
       j.before.fftSize=1024;
       node(j,c.createMediaStreamSource(j.stream)).connect(j.before);
@@ -282,12 +522,7 @@ function initAssist({$,show,log,copy,toast,leave}){
         await output(j);
         if(job!==j) return;
       }
-      clearTimeout(j.timer);
-      j.ready=true;
-      watch(j);
-      meter(j);
-      log("集音器 "+(j.output?"集音開始":"入力確認")+" "+j.input.name);
-      render();
+      await settle(j);
     }catch(e){
       if(job!==j) return;
       const explanation={
@@ -297,7 +532,7 @@ function initAssist({$,show,log,copy,toast,leave}){
         OverconstrainedError:"選択したマイクを利用できません。接続を確認してください。"
       }[e.name]||e.message;
       if(view==="check" && step>=2 && step<=4) record.startError=true;
-      interrupt(explanation);
+      interrupt("INITIALIZATION_ERROR","start","exception",explanation,e.name+" "+e.message);
     }
   }
   const button=(id,title,cls="answer",disabled=false)=>'<button id="'+id+'" class="'+cls+'" '+(disabled?"disabled":"")+'>'+title+'</button>';
@@ -355,17 +590,103 @@ function initAssist({$,show,log,copy,toast,leave}){
       (job.unavailable?'<p>本体マイクを名前で指定できません。声を出して確認してください。</p>':"")+
       (options?'<label>マイクを選択<select id="haSelect"><option value="">本体を優先</option>'+options+'</select></label>':"");
   }
+  function diagnostics(){
+    return {version:"0.4.1",browser:navigator.userAgent,time:new Date().toISOString(),phase,stats,
+      current:job?{...snapshot(job),elapsedMs:elapsed(job),levels:levels(job)}:null,
+      lastError,lastStop,stops,runs:runs.map(r=>({...r,durationMs:duration(r)})),events};
+  }
+  const clock=ms=>[Math.floor(ms/60000),Math.floor(ms/1000)%60].map(v=>String(v).padStart(2,"0")).join(":");
+  function tick(){
+    const r=runs.at(-1);
+    if(live()) milestones(r);
+    if(view!=="home" || !$("elapsed")) return;
+    show("elapsed",clock(duration(r)));
+    show("micStatus",job?.stream?(trackInfo(job)?.active?"取得済み":"中断"):job?"取得中":"停止");
+    show("processing",live()?"動作中":job?.ctx?"出力停止中":"停止");
+    show("countsHA","通知 "+stats.devicechange+" 回 ／ マイク停止 "+stats.micStops+" 回 ／ 処理停止 "+stats.processingStops+" 回");
+    show("checks",[10,30,60].map(sec=>sec+"秒 "+(r?.checks[sec]?"達成":"—")).join("　"));
+    show("latestHA",lastEvent||"なし");
+    show("errorHA",lastError||"なし");
+    if($("haTech").open) show("haTrace",JSON.stringify(diagnostics(),null,2));
+  }
+  let testing=false,probe=false,heard=false,needTone=false;
+  function panel(){
+    return '<section class="ha-info"><div class="ha-ports"><span>集音継続時間</span><b id="elapsed"></b><span>マイク</span><b id="micStatus"></b><span>音声処理</span><b id="processing"></b><span>最新の停止理由</span><b>'+text(lastStop?.reason||"なし")+'</b></div>'+
+      button("stability",testing?"簡易実機検証を閉じる":"簡易実機検証","back")+
+      '<div '+(testing?"":"hidden")+'><p>① イヤホンを接続　② 音量を下げて集音開始　③ 声が聞こえ続けるか確認</p><p id="checks"></p><small id="countsHA"></small><p>最新イベント　<span id="latestHA"></span></p><p>最新エラー　<span id="errorHA"></span></p></div>'+
+      button("copyDiagnostics","停止原因・診断結果をコピー","back")+
+      '<details id="haTech"><summary>技術情報・停止ログ</summary><small>機器名・IDを含みます。音声は含みません。</small><pre id="haTrace"></pre></details></section>';
+  }
+  function recoveryUI(){
+    const box=$("haRecovery");
+    box.innerHTML="";
+    if(job?.awaiting && !job.held){
+      const pending=job;
+      box.innerHTML=button("confirmRoute","接続と低音量を確認して集音を開始","action");
+      bind("confirmRoute",async()=>{
+        const n=pending.changes;
+        $("confirmRoute").disabled=true;
+        try{
+          const ds=await list();
+          if(job!==pending || pending.changes!==n || pending.held) return;
+          if(!changedRoute(pending,ds,"click","confirmRoute")) enable(pending);
+        }catch(e){unresolved(pending,"confirmRoute","click",e.message);}
+      });
+      return;
+    }
+    if(view!=="home") return;
+    if(job?.kind==="input" && job.ready){
+      box.innerHTML='<section>マイクを再取得しました。小さく話して入力バーを確認してください。'+button("finishProbe","入力確認を終える","action")+'</section>';
+      bind("finishProbe",()=>{stop("STEP_CHANGE","finishProbe","click");message("端末音量を下げて再開してください。");render();});
+      return;
+    }
+    if(job || !recovery) return;
+    box.innerHTML='<section class="restore">'+
+      (probe?'<p>イヤホンから聞こえましたか？</p>'+button("heardYes","はい","action")+button("heardNo","いいえ・不明","back"):"")+
+      button("recheck","接続状態を再確認","back")+button("reacquire","マイクを再取得","back")+
+      button("earCheck","イヤホン出力を再確認","back")+button("copyStop","停止理由をコピー","back")+'</section>';
+    bind("copyStop",()=>copy(JSON.stringify(lastStop,null,2)));
+    bind("recheck",async()=>{
+      const id=++revision;
+      transition("デバイス状態再確認中");
+      try{
+        const ds=await list();
+        if(id!==revision) return;
+        trace("手動再確認",{devices:ds});
+        message("認識した入力 "+ds.filter(d=>d.kind==="audioinput").length+" 件、出力 "+ds.filter(d=>d.kind==="audiooutput").length+" 件。実際の出力先はテスト音でご確認ください。");
+      }catch(e){if(id===revision) message("機器一覧を取得できません。接続を確認してください。");}
+      if(id===revision) transition("停止中");
+    });
+    bind("reacquire",()=>{selected="";probe=false;start("input");});
+    bind("earCheck",()=>{
+      if(confirm("イヤホンを接続し、端末音量を最小にしてください。短いテスト音を鳴らします。")){
+        probe=false;start("tone");
+      }
+    });
+    bind("heardYes",()=>{probe=false;heard=true;needTone=false;trace("利用者がイヤホンでテスト音を確認");message("イヤホン出力を確認しました。マイク開始後も出力先にご注意ください。");render();});
+    bind("heardNo",()=>{probe=false;heard=false;needTone=true;message("イヤホンを接続し直し、出力を再確認してください。");render();});
+  }
   function home(){
-    const past=invalid?null:saved.good;
+    const past=saved.good;
     const matches=past && (!job?.input || (job.input.id===past.micId && job.input.name===past.micName));
     const active=live();
-    page.innerHTML=button("toggle",active?"■　集音停止":job?"開始をキャンセル":"▶　集音開始","large"+(active?" running":""))+
-      '<section>'+bars()+'<div class="ha-ports"><span>入力元</span><b>'+text(job?.input?.name||"未確認")+'</b><span>前回の確認</span><b>'+text(matches?past.input:"未確認")+'</b><span>確認した出力先</span><b>'+text(matches?past.gear+"（前回）":"未確認")+'</b></div>'+
+    page.innerHTML=button("toggle",active?"■　集音停止":job?"停止する":recovery?"▶　集音を再開":"▶　集音開始","large"+(active?" running":""))+
+      '<section>'+bars()+'<div class="ha-ports"><span>入力元</span><b>'+text(job?.input?.name||"未確認")+'</b><span>前回の確認</span><b>'+text(past?.input||"未確認")+'</b><span>確認した出力先</span><b>'+text(heard?"イヤホン（テスト音）":past?past.gear+"（前回）":"未確認")+'</b></div>'+
       (job?.unavailable?'<p class="hint">本体マイクを指定できません。動作確認で入力元をお確かめください。</p>':"")+
       (active && past && !matches?'<p class="warn">以前と異なるマイクです。動作確認をやり直してください。</p>':"")+
-      '</section>'+tuning()+'<p class="hint">入力元の表示は端末からの情報です。実際の音の出入りは「動作確認」で確認できます。</p>';
+      '</section>'+panel()+(testing?'':tuning())+'<p class="hint">入力元の表示は端末からの情報です。実際の音の出入りは「動作確認」で確認できます。</p>';
+    bind("stability",()=>{testing=!testing;render();});
+    bind("copyDiagnostics",()=>copy(JSON.stringify(diagnostics(),null,2)));
+    tick();
     bind("toggle",()=>{
-      if(job){stop();message("");render();return;}
+      if(job){stop("USER_STOP","home","click");recovery=false;message("");render();return;}
+      if(needTone || probe){
+        recovery=true;
+        message("「イヤホン出力を再確認」で低音量のテスト音を聞き、イヤホンから聞こえた場合だけ「はい」を押してください。");
+        render();
+        $("haRecovery").scrollIntoView({block:"start"});
+        return;
+      }
       if(confirm("イヤホンを接続し、端末の音量を最小にしましたか？\nスピーカーから音が出る場合があります。異音がしたら緊急停止を押してください。\n増幅上限の3倍や音の抑制機能は、耳元の音量の安全性を保証しません。")) start("listen");
     });
     controls();
@@ -373,7 +694,7 @@ function initAssist({$,show,log,copy,toast,leave}){
   const answerButtons=(list,disabled=false)=>list.map((v,i)=>button("reply"+i,text(v),"answer",disabled)).join("");
   function answers(list,choose){list.forEach((v,i)=>bind("reply"+i,()=>choose(v,i)));}
   function go(n){
-    if(!(step===4 && n===5 && live())) stop();
+    if(!(step===4 && n===5 && live())) stop("STEP_CHANGE","go","step");
     if(n<=4){delete record.finalBoost;delete record.finalVolume;delete record.quality;delete record.delay;delete record.heard;}
     if(n<=3) delete record.input;
     if(n<=2){delete record.played;delete record.ear;}
@@ -387,7 +708,7 @@ function initAssist({$,show,log,copy,toast,leave}){
     const result=success?"本人が経路を確認":record.startError||record.input===inputs[1]||record.ear==="いいえ"||record.heard==="聞こえない"?"失敗":"未確認";
     const row={...record,...plans[plan],result,date:new Date().toLocaleString("ja-JP"),boost:record.finalBoost??boost,volume:record.finalVolume??volume,mode};
     saved.last=row;
-    if(success){saved.good={...row};invalid=false;}
+    if(success){saved.good={...row};invalid=false;needTone=false;}
     write();
     go(6);
   }
@@ -402,7 +723,7 @@ function initAssist({$,show,log,copy,toast,leave}){
       button("shareAssist","ChatGPTへの報告用テキストをコピー","back");
   }
   function share(r){
-    bind("shareAssist",()=>copy(["HEARING ASSIST v0.4.0",...Object.entries(report(r)).map(([k,v])=>k+"　"+(v??"未確認")),
+    bind("shareAssist",()=>copy(["HEARING ASSIST v0.4.1",...Object.entries(report(r)).map(([k,v])=>k+"　"+(v??"未確認")),
       "使用設定　"+r.session+" / "+r.method,"エラー　"+(r.errors.join("、")||"なし"),navigator.userAgent].join("\n")));
   }
   function wizard(){
@@ -459,7 +780,7 @@ function initAssist({$,show,log,copy,toast,leave}){
       bind("haMic",()=>start("input"));
       if($("haSelect")) $("haSelect").onchange=e=>{
         selected=e.target.value;
-        stop();
+        stop("MIC_RESELECT","wizard","change");
         delete record.near;delete record.far;
         start("input");
       };
@@ -479,7 +800,7 @@ function initAssist({$,show,log,copy,toast,leave}){
       if(!record.quality) answers(quality,v=>{
         record.quality=v;
         record.finalBoost=boost;record.finalVolume=volume;
-        stop();render();window.scrollTo(0,0);
+        stop("STEP_CHANGE","wizard","answer");render();window.scrollTo(0,0);
       });
       else answers(delay,v=>{record.delay=v;finish();});
     }
@@ -490,14 +811,14 @@ function initAssist({$,show,log,copy,toast,leave}){
     }
   }
   function render(){
-    show("haState",live()?"集音中":job?.ready?"入力確認中":job?.kind==="tone"?"テスト音":job?"準備中":"停止中");
-    $("haState").className=job?"active":"";
+    transition(phase);
     show("haMessage",notice);
+    recoveryUI();
     if(view==="home") home();
     if(view==="check") wizard();
   }
   function navigate(id){
-    stop();
+    stop("VIEW_CHANGE","navigate","click");
     if(view==="advanced") leave();
     view=id;
     step=id==="check"?1:0;
@@ -512,6 +833,8 @@ function initAssist({$,show,log,copy,toast,leave}){
     window.scrollTo(0,0);
   }
   for(const id of ["home","check","advanced"]) bind(id,()=>navigate(id));
-  bind("emergency",()=>interrupt("緊急停止しました。端末の音量と接続を確認してください。"));
+  bind("emergency",()=>interrupt("EMERGENCY_STOP","emergency","click","緊急停止しました。端末の音量と接続を確認してください。"));
+  setInterval(tick,250);
   navigate("home");
+  return {deviceNotification,sessionChanged,hidden};
 }

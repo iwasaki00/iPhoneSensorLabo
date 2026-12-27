@@ -23,7 +23,7 @@ const result = {
   OS情報:os + " " + (ua.match(/\(([^)]*)\)/)?.[1] || ""), 実行日時:stamp()
 };
 let ctx, session, tone, devices = [], revision = 0, toastTimer, stopped = false;
-let guide;
+let guide,assist;
 function table(id, fields) {
   const nodes = [];
   for (const [key,value] of Object.entries(fields)) {
@@ -166,7 +166,8 @@ async function refresh() {
   log("デバイス一覧再取得 " + (issue || $("counts").textContent));
   inspect();
 }
-media?.addEventListener?.("devicechange",() => {
+media?.addEventListener?.("devicechange",e => {
+  if($("legacy").hidden) return assist?.deviceNotification(e);
   const message = "音声デバイスの変更を検知しました";
   silence("機器変更");
   guide?.interrupt("接続が変わりました。機器を確認し、必要ならマイクを再開してください。");
@@ -364,6 +365,7 @@ function readSession() {
 }
 $("type").disabled=!audioSession || !("type" in audioSession);
 audioSession?.addEventListener?.("statechange",()=>{
+  if($("legacy").hidden) return assist?.sessionChanged();
   log("AudioSession "+JSON.stringify(readSession()));
   if (sessionInfo().state==="interrupted") silence("セッション中断");
   inspect();
@@ -776,7 +778,7 @@ $("save").onclick=()=>{
     return toast("成功には原音モニターの接続と、ヘッドセット入力・本体出力の確認が必要です");
   }
   const entry={
-    number:historyRows.length+1,date:new Date().toISOString(),version:"0.4.0",gear:$("gear").value,
+    number:historyRows.length+1,date:new Date().toISOString(),version:"0.4.1",gear:$("gear").value,
     session:readSession(),method:method(),requested:constraints(),settings:settingsNow,
     microphone:session?.track?.label||result.マイク名,enabled:session?.track?.enabled??false,
     devices:devices.map(({kind,label,deviceId,groupId})=>({kind,label,deviceId,groupId})),
@@ -840,7 +842,8 @@ function shutdown(){
   closeContext();
   $("low").checked=false;
 }
-document.addEventListener("visibilitychange",()=>{
+document.addEventListener("visibilitychange",e=>{
+  if($("legacy").hidden) return assist?.hidden(e);
   if(document.hidden){
     shutdown();
     guide?.interrupt("画面を離れたため停止しました。音量と接続を確認してください。");
@@ -882,7 +885,7 @@ guide=initGuide({
     latency:result.推定遅延,api:apis,browser:ua,os:result.OS情報,sinkRead:sinkValue()
   })
 });
-initAssist({$,show,log,copy,toast,leave(){
+assist=initAssist({$,show,log,copy,toast,leave(){
   $("easy").click();
   shutdown();
   show("notice","");

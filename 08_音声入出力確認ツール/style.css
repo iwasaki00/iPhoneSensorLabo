@@ -185,3 +185,17 @@ main.hearing{max-width:660px;padding-top:calc(14px + env(safe-area-inset-top))}
 #assist .back{width:100%;margin-top:12px}
 #assist .hint{font-size:16px;color:var(--muted)}
 @media(max-width:365px){#assist section{padding:12px}#assist button,.ha-nav button{font-size:16px}.ha-head small{font-size:10px}.ha-head strong{font-size:20px}.adjust strong{font-size:23px}}
+.ha-stop b{font-size:clamp(16px,4.7vw,21px);line-height:1.35}
+#assist #emergency{flex:none}
+#assist .ha-info{margin-top:12px}
+.ha-info .ha-ports{border-top:0;padding-top:0}
+#haTech{margin-top:14px}
+#haTech pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:35vh}
+#checks{font-weight:700;color:var(--sea);font-variant-numeric:tabular-nums}
+#elapsed{font-size:22px;font-variant-numeric:tabular-nums}
+#haRecovery:empty{display:none}
+#assist #haRecovery .restore{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:12px}
+#assist .restore button{margin:0;min-height:56px;font-size:16px}
+#assist .restore p{grid-column:1/-1}
+#haRecovery{scroll-margin-top:90px}
+#assist #confirmRoute{margin-bottom:14px}

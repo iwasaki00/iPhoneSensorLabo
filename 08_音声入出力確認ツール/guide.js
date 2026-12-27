@@ -291,7 +291,7 @@ function initGuide(io){
   function save(status,reason){
     const [type,way]=run.plan[run.index].split(" ");
     const info=run.info||{...io.snapshot(),settings:{},microphone:"未確認",latency:"取得不可"};
-    const row={...info,number:historyRows.length+1,date:new Date().toISOString(),version:"0.4.0",
+    const row={...info,number:historyRows.length+1,date:new Date().toISOString(),version:"0.4.1",
       session:{...info.session,requested:type},method:way,mode:run.mode,replay:run.replay,
       ...run.answers,levels:run.levels,outputDb:run.maxOutput,verdict:status,errors:[...run.errors,...(reason?[reason]:[])]};
     io.record(row);
@@ -330,7 +330,7 @@ function initGuide(io){
     root.scrollIntoView({block:"start"});
   }
   function reportText(chat){
-    return (chat?"以下の音声経路の検証結果から、確認できた条件と次に試す操作を説明してください。\n":"")+"AUDIO ROUTE LAB v0.4.0\n"+
+    return (chat?"以下の音声経路の検証結果から、確認できた条件と次に試す操作を説明してください。\n":"")+"AUDIO ROUTE LAB v0.4.1\n"+
       historyRows.map(r=>["#"+r.number,r.date,r.gear,config(r),"入力 "+(r.input||"未確認"),"停止中 "+(r.before||"未確認"),
         "テスト "+(r.test||"未確認"),"原音 "+(r.output||"未確認"),"体感 "+(r.delay||"未確認"),"遅延参考 "+r.latency,r.verdict,
         "設定取得 "+r.session.actual,"補正 "+JSON.stringify(r.requested, (k,v)=>k==="deviceId"?undefined:v),
