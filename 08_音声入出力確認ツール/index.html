@@ -3,9 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>音声入出力確認ツール</title>
+<title>集音器 | HEARING ASSIST</title>
 <link rel="stylesheet" href="style.css">
 <script defer src="guide.js"></script>
+<script defer src="assist.js"></script>
 <script defer src="main.js"></script>
 </head>
 <body data-view="easy">
@@ -15,8 +16,16 @@
  <symbol id="speaker" viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3zM16 8q4 4 0 8M19 5q7 7 0 14"/></symbol>
  <symbol id="refresh-icon" viewBox="0 0 24 24"><path d="M21 4v6h-6M3 20v-6h6M21 10A9 9 0 005 6M3 14a9 9 0 0016 4"/></symbol>
 </svg>
-<main>
-<header><small class="version">AUDIO ROUTE LAB　/　v0.3.0 — EASY TEST GUIDE</small><div class="row"><h1><svg viewBox="0 0 32 32"><path d="M4 14v4m6-10v16m6-21v26m6-19v12m6-9v6"/></svg>音声入出力確認ツール</h1><span id="status" role="status">未開始</span></div>
+<main class="hearing">
+<div class="ha-head"><strong><svg viewBox="0 0 32 32"><path d="M4 14v4m6-10v16m6-21v26m6-19v12m6-9v6"/></svg> 集音器</strong><small>v0.4.0 — HEARING ASSIST</small></div>
+<div class="ha-nav"><button id="home">集音器</button><button id="check">動作確認</button><button id="advanced">詳細診断</button></div>
+<div id="assist">
+<div class="ha-stop"><b id="haState" role="status">停止中</b><button id="emergency">■ 緊急停止</button></div>
+<div id="haMessage" role="alert"></div>
+<div id="haPage"></div>
+</div>
+<div id="legacy" hidden>
+<header><small class="version">AUDIO ROUTE LAB　/　v0.4.0 — HEARING ASSIST</small><div class="row"><h1><svg viewBox="0 0 32 32"><path d="M4 14v4m6-10v16m6-21v26m6-19v12m6-9v6"/></svg>音声入出力確認ツール</h1><span id="status" role="status">未開始</span></div>
 <p>HTTPS 接続が必要です。「マイクを開始」を押し、マイクの使用を許可してください。</p></header>
 <nav><button id="easy" aria-pressed="true">かんたん検証</button><button id="normal" aria-pressed="false">音声診断</button><button id="lab" aria-pressed="false">ROUTE LAB</button><button id="results" aria-pressed="false">検証結果</button></nav>
 <div class="safety"><span id="clip" role="alert">出力待機中</span><button id="panic">■ 緊急ミュート</button></div>
@@ -112,6 +121,7 @@
 <h2>診断ログ</h2><pre id="log"></pre>
 <div class="pair"><button id="copyLog">ログをコピー</button><button id="clear">ログを消去</button></div>
 </section>
+</div>
 </div>
 <textarea hidden readonly id="manual" aria-label="手動コピー用テキスト"></textarea>
 <div role="status" id="toast"></div>

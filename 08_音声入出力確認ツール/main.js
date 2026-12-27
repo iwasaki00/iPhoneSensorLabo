@@ -776,7 +776,7 @@ $("save").onclick=()=>{
     return toast("成功には原音モニターの接続と、ヘッドセット入力・本体出力の確認が必要です");
   }
   const entry={
-    number:historyRows.length+1,date:new Date().toISOString(),version:"0.3.0",gear:$("gear").value,
+    number:historyRows.length+1,date:new Date().toISOString(),version:"0.4.0",gear:$("gear").value,
     session:readSession(),method:method(),requested:constraints(),settings:settingsNow,
     microphone:session?.track?.label||result.マイク名,enabled:session?.track?.enabled??false,
     devices:devices.map(({kind,label,deviceId,groupId})=>({kind,label,deviceId,groupId})),
@@ -882,6 +882,12 @@ guide=initGuide({
     latency:result.推定遅延,api:apis,browser:ua,os:result.OS情報,sinkRead:sinkValue()
   })
 });
+initAssist({$,show,log,copy,toast,leave(){
+  $("easy").click();
+  shutdown();
+  show("notice","");
+  show("error","");
+}});
 draw();
 controls();
 inspect();
